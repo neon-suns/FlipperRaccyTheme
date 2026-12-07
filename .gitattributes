@@ -1,0 +1,6 @@
+*.png binary
+*.gif binary
+*.bm binary
+*.bmx binary
+*.txt text eol=lf
+*.py text eol=lf

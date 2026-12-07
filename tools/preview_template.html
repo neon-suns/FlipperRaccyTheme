@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raccy – náhled</title>
+<style>
+  body { margin: 0; padding: 16px; background: #1b1b1e; color: #ddd; font: 14px sans-serif; }
+  canvas { display: block; background: #ff8c29; border: 10px solid #ff8c29; border-radius: 6px; }
+  #big { width: min(768px, calc(100vw - 52px)); height: auto; }
+  #real { width: 31mm; height: auto; border-width: 4px; }
+  label { display: inline-block; margin: 12px 20px 12px 0; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  .passports { display: flex; flex-wrap: wrap; gap: 16px; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 6px; }
+  #lock { width: min(768px, calc(100vw - 52px)); height: auto; }
+  .passports canvas { width: min(384px, calc(100vw - 52px)); height: auto; }
+</style>
+<canvas id="big" width="768" height="384"></canvas>
+<label><input id="bar" type="checkbox" checked> stavová lišta (jen přibližná)</label>
+<label>šířka levé části <input id="width" type="range" min="12" max="64" value="28"> <span id="val"></span> px</label>
+<p>Přibližně skutečná velikost (záleží na monitoru):</p>
+<canvas id="real" width="768" height="384"></canvas>
+<h2>Zámek</h2>
+<p>Hodiny a datum jsou jen přibližné, na Flipperu mají jiné písmo.</p>
+<canvas id="lock" width="768" height="384"></canvas>
+<label><input id="date" type="checkbox"> datum</label>
+<label><input id="secs" type="checkbox"> sekundy</label>
+<h2>Passport</h2>
+<p>Texty a XP jsou ukázkové a jiným písmem než na Flipperu.</p>
+<div class="passports">
+  <figure><figcaption>happy</figcaption><canvas id="pass-happy" width="768" height="384"></canvas></figure>
+  <figure><figcaption>okay</figcaption><canvas id="pass-okay" width="768" height="384"></canvas></figure>
+  <figure><figcaption>angry</figcaption><canvas id="pass-bad" width="768" height="384"></canvas></figure>
+</div>
+<script>
+const FRAMES = __FRAMES__;
+let frame = 0;
+const $ = id => document.getElementById(id);
+
+function draw() {
+  const screen = FRAMES[frame].map(row => [...row].map(Number));
+  const w = Number($('width').value);
+  $('val').textContent = w;
+  if ($('bar').checked) {
+    // Opaque boxes where the desktop status bar sits; icons are placeholders.
+    const box = (x0, bw) => {
+      for (let y = 0; y < 13; y++)
+        for (let x = x0; x < x0 + bw; x++)
+          screen[y][x] = Number(y === 0 || y === 12 || x === x0 || x === x0 + bw - 1);
+      for (let x = x0 + 3; x + 6 < x0 + bw; x += 9)
+        for (let y = 3; y < 10; y++)
+          for (let i = 0; i < 6; i++) screen[y][x + i] = Number((i + y) % 3 === 0);
+    };
+    box(0, w);
+    box(100, 28);
+  }
+  for (const id of ['big', 'real']) {
+    const g = $(id).getContext('2d');
+    g.fillStyle = '#ff8c29';
+    g.fillRect(0, 0, 768, 384);
+    g.fillStyle = '#14100c';
+    const size = id === 'big' ? 5.6 : 6;  // small gap imitates the LCD grid
+    screen.forEach((row, y) => row.forEach((on, x) => {
+      if (on) g.fillRect(x * 6, y * 6, size, size);
+    }));
+  }
+}
+
+// Passport screens: bitmap plus the texts the firmware draws on top.
+const PASSPORTS = __PASSPORTS__;
+const MOOD_TEXT = { happy: 'Mood: Happy', okay: 'Mood: Okay', bad: 'Mood: Angry' };
+for (const [mood, rows] of Object.entries(PASSPORTS)) {
+  const g = $('pass-' + mood).getContext('2d');
+  g.fillStyle = '#ff8c29';
+  g.fillRect(0, 0, 768, 384);
+  g.fillStyle = '#14100c';
+  rows.forEach((row, y) => [...row].forEach((on, x) => {
+    if (on === '1') g.fillRect(x * 6, y * 6, 5.6, 5.6);
+  }));
+  g.font = 'bold 52px monospace';
+  g.fillText('Raccy', 59 * 6, 10 * 6);
+  g.fillText(MOOD_TEXT[mood], 59 * 6, 22 * 6);
+  g.fillText('Level: 12', 59 * 6, 34 * 6);
+  g.font = '36px monospace';
+  g.fillText('120/300', 59 * 6, 42 * 6);
+  g.fillStyle = '#ff8c29';
+  g.fillRect(85 * 6, 45 * 6, 39 * 6, 5 * 6);  // unfilled part of the XP bar
+}
+
+// Lock screen: the exported bitmap plus the clock where the firmware puts it.
+const LOCK = __LOCK__;
+function drawLock() {
+  const g = $('lock').getContext('2d');
+  g.fillStyle = '#ff8c29';
+  g.fillRect(0, 0, 768, 384);
+  g.fillStyle = '#14100c';
+  LOCK.forEach((row, y) => [...row].forEach((on, x) => {
+    if (on === '1') g.fillRect(x * 6, y * 6, 5.6, 5.6);
+  }));
+  const now = new Date();
+  const two = n => String(n).padStart(2, '0');
+  g.font = 'bold 110px monospace';
+  g.fillText(two(now.getHours()) + ':' + two(now.getMinutes()), 0, 64 * 6);
+  g.font = '40px monospace';
+  if ($('secs').checked) g.fillText(':' + two(now.getSeconds()), 57 * 6, 64 * 6);
+  if ($('date').checked) {
+    g.fillText(now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate()), 0, 48 * 6);
+  }
+}
+$('date').oninput = $('secs').oninput = drawLock;
+setInterval(drawLock, 1000);
+drawLock();
+
+$('bar').oninput = $('width').oninput = draw;
+setInterval(() => { frame = (frame + 1) % FRAMES.length; draw(); }, __PERIOD__);
+draw();
+</script>
+</html>

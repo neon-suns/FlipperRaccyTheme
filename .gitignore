@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+
+# generated local files
+preview.html
+.cache/
